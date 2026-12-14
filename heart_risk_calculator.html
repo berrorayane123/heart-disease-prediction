@@ -1,0 +1,230 @@
+<title>Heart Risk Calculator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: clinical instrument — exam form on the left, risk gauge + reasons on the right; stacks on phones */
+:root {
+  --bg: #f3f6f8;
+  --panel: #ffffff;
+  --ink: #142233;
+  --muted: #5b6b7c;
+  --line: #d7e0e8;
+  --pulse: #d43a4f;      /* risk / ECG red */
+  --calm: #2f8f6b;       /* low risk */
+  --amber: #c98a12;
+  --track: #e4ebf1;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Public Sans", "Segoe UI", Arial, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e151d; --panel: #16212c; --ink: #e6eef5; --muted: #93a4b5; --line: #263443;
+  --pulse: #ff6478; --calm: #4cc597; --amber: #e8b44a; --track: #233140; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e151d; --panel: #16212c; --ink: #e6eef5; --muted: #93a4b5; --line: #263443;
+  --pulse: #ff6478; --calm: #4cc597; --amber: #e8b44a; --track: #233140; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 40px; }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--font-data); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--pulse); }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(28px, 4.5vw, 42px); line-height: 1.05; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 64ch; margin: 0; }
+.ecg { width: 100%; height: 34px; display: block; }
+.ecg path { fill: none; stroke: var(--pulse); stroke-width: 2; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 16px; min-width: 0; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 0; letter-spacing: .01em; }
+
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.presets button { font: 500 13px var(--font-body); color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.presets button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.presets button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--pulse); outline-offset: 2px; }
+
+fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 14px; }
+legend { font-family: var(--font-data); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; padding: 0; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+input, select { font: 500 15px var(--font-data); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
+.unit { font-family: var(--font-data); font-size: 11px; }
+
+.gauge-box { display: grid; justify-items: center; gap: 4px; }
+.gauge { width: 100%; max-width: 320px; }
+.gauge .track { fill: none; stroke: var(--track); stroke-width: 18; stroke-linecap: round; }
+.gauge .fill { fill: none; stroke-width: 18; stroke-linecap: round; transition: stroke-dashoffset .5s ease, stroke .3s; }
+.gauge .thr { stroke: var(--ink); stroke-width: 2; }
+.gauge text { fill: var(--muted); font: 500 10px var(--font-data); }
+.risk-num { font: 700 54px/1 var(--font-data); font-variant-numeric: tabular-nums; margin-top: -78px; }
+.risk-cap { font-size: 12px; color: var(--muted); }
+.verdict { margin-top: 14px; font-weight: 600; padding: 10px 14px; border-radius: 8px; border: 1px solid currentColor; text-align: center; }
+.verdict.high { color: var(--pulse); }
+.verdict.low { color: var(--calm); }
+
+.reasons { display: grid; gap: 9px; }
+.reason { display: grid; grid-template-columns: 130px minmax(0, 1fr) 76px; gap: 10px; align-items: center; font-size: 13px; }
+.bar-wrap { position: relative; height: 12px; background: var(--track); border-radius: 3px; }
+.bar-wrap::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.val { font: 500 12px var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
+.meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.meta div { display: grid; gap: 2px; }
+.meta b { font: 700 16px/1.25 var(--font-data); }
+.meta span { font-size: 12px; color: var(--muted); }
+.note { font-size: 12.5px; color: var(--muted); margin: 0; max-width: 70ch; }
+@media (prefers-reduced-motion: reduce) { .gauge .fill { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Cardiovascular disease · decision support demo</div>
+    <h1>Heart Risk Calculator</h1>
+    <p class="lede">Enter the results of a routine medical exam. The model, trained on 54,848 patients from the <span style="font-family:var(--font-data)">cardio</span> dataset, estimates the probability of cardiovascular disease and shows which factors push the risk up or down.</p>
+    <svg class="ecg" viewBox="0 0 600 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 H140 l8 -4 l6 4 H200 l6 6 l8 -24 l8 28 l6 -10 H300 l10 -5 l10 5 H430 l6 6 l8 -24 l8 28 l6 -10 H600"/></svg>
+  </header>
+
+  <div class="grid">
+    <form class="panel" id="form" autocomplete="off">
+      <h2>Patient exam</h2>
+      <div class="presets" role="group" aria-label="Example patients">
+        <button type="button" data-p="A">Example A · healthy 42 y</button>
+        <button type="button" data-p="B">Example B · 60 y, hypertensive</button>
+        <button type="button" data-p="C" aria-pressed="true">Example C · 55 y, borderline</button>
+      </div>
+      <fieldset>
+        <legend>Person</legend>
+        <label for="age">Age <span class="unit">years</span><input id="age" type="number" min="30" max="65" step="1"></label>
+        <label for="sex">Sex<select id="sex"><option value="0">Woman</option><option value="1">Man</option></select></label>
+        <label for="height">Height <span class="unit">cm</span><input id="height" type="number" min="120" max="220"></label>
+        <label for="weight">Weight <span class="unit">kg</span><input id="weight" type="number" min="30" max="200"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Blood pressure</legend>
+        <label for="aphi">Systolic <span class="unit">mmHg (top)</span><input id="aphi" type="number" min="70" max="250"></label>
+        <label for="aplo">Diastolic <span class="unit">mmHg (bottom)</span><input id="aplo" type="number" min="40" max="150"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Lab results</legend>
+        <label for="chol">Cholesterol<select id="chol"><option value="1">Normal</option><option value="2">Above normal</option><option value="3">Well above normal</option></select></label>
+        <label for="gluc">Glucose<select id="gluc"><option value="1">Normal</option><option value="2">Above normal</option><option value="3">Well above normal</option></select></label>
+      </fieldset>
+      <fieldset>
+        <legend>Lifestyle (self-reported)</legend>
+        <label for="smoke">Smokes<select id="smoke"><option value="0">No</option><option value="1">Yes</option></select></label>
+        <label for="alco">Drinks alcohol<select id="alco"><option value="0">No</option><option value="1">Yes</option></select></label>
+        <label for="active">Physically active<select id="active"><option value="1">Yes</option><option value="0">No</option></select></label>
+      </fieldset>
+    </form>
+
+    <section class="panel" aria-live="polite">
+      <h2>Estimated risk</h2>
+      <div class="gauge-box">
+        <svg class="gauge" viewBox="0 0 240 140" role="img" aria-label="Risk gauge">
+          <path class="track" d="M20 120 A100 100 0 0 1 220 120"/>
+          <path class="fill" id="arc" d="M20 120 A100 100 0 0 1 220 120" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+          <line class="thr" id="thr" x1="0" y1="0" x2="0" y2="0"/>
+          <text x="14" y="136">0%</text><text x="208" y="136">100%</text>
+        </svg>
+        <div class="risk-num" id="risk">—</div>
+        <div class="risk-cap" id="thrcap"></div>
+      </div>
+      <div class="verdict" id="verdict"></div>
+
+      <h2>What drives this result</h2>
+      <div class="reasons" id="reasons"></div>
+      <p class="note">Each bar shows how many percentage points the risk would change if that factor were at the level of an average patient in the dataset. Red pushes the risk up, green pulls it down.</p>
+
+      <div class="meta">
+        <div><b id="bmi">—</b><span>BMI (kg/m²)</span></div>
+        <div><b id="stage">—</b><span>AHA blood-pressure stage</span></div>
+        <div><b id="mapv">—</b><span>Mean arterial pressure</span></div>
+      </div>
+      <p class="note">Model: logistic regression with engineered medical features · test accuracy 72.5% · ROC-AUC 0.791. The decision uses a screening threshold of 40%, chosen so the model catches at least 80% of sick patients. This is a student project demo and not a medical device.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+const M = {"features":["age_years","is_male","height","weight","ap_hi","ap_lo","cholesterol","gluc","smoke","alco","active","bmi","pulse_pressure","map","bp_stage","bmi_class"],
+"mean":[53.30400772870864,0.34883860852538653,164.43138856476807,74.09809969391772,126.69996535880963,81.30917539381564,1.3637872119311552,1.2248395565927544,0.08781723956570844,0.05350714117539842,0.8040563011234139,27.440187244158328,45.39078996499417,96.42949194429758,2.0196906797841855,1.8834123960385588],
+"scale":[6.748920640286424,0.47660180549779436,7.8898418689656485,14.23075828095906,16.716046999048557,9.426118014869616,0.6781318373296452,0.5707877519015063,0.28304079989143854,0.22504856808327063,0.396923022649418,5.195155773097254,11.69424145010046,11.051547508318616,0.9706447408064023,0.8051241949011061],
+"coef":[0.33791,-0.0019,-0.05026,0.17648,0.29185,0.12574,0.33901,-0.07097,-0.045,-0.0473,-0.09202,-0.04503,0.31583,0.27134,0.13089,0.03894],
+"intercept":0.01882797949951121, "threshold":0.4018197521350146};
+const GROUPS = [
+  ["Blood pressure", ["ap_hi","ap_lo","pulse_pressure","map","bp_stage"]],
+  ["Age", ["age_years"]],
+  ["Cholesterol & glucose", ["cholesterol","gluc"]],
+  ["Weight / BMI", ["height","weight","bmi","bmi_class"]],
+  ["Lifestyle", ["smoke","alco","active"]],
+  ["Sex", ["is_male"]],
+];
+const PRESETS = {
+  A: {age:42, sex:0, height:165, weight:60, aphi:120, aplo:80, chol:1, gluc:1, smoke:0, alco:0, active:1},
+  B: {age:60, sex:1, height:175, weight:98, aphi:160, aplo:100, chol:3, gluc:1, smoke:0, alco:0, active:0},
+  C: {age:55, sex:0, height:160, weight:72, aphi:135, aplo:85, chol:2, gluc:1, smoke:0, alco:0, active:1},
+};
+const $ = id => document.getElementById(id);
+const sig = z => 1 / (1 + Math.exp(-z));
+const STAGES = ["Normal","Elevated","Hypertension 1","Hypertension 2"];
+
+function features(v) {
+  const bmi = v.weight / (v.height / 100) ** 2;
+  const s = v.aphi, d = v.aplo;
+  const stage = (s >= 140 || d >= 90) ? 3 : (s >= 130 || d >= 80) ? 2 : (s >= 120) ? 1 : 0;
+  const bmiClass = bmi < 18.5 ? 0 : bmi < 25 ? 1 : bmi < 30 ? 2 : 3;
+  return {age_years:v.age, is_male:v.sex, height:v.height, weight:v.weight, ap_hi:s, ap_lo:d,
+    cholesterol:v.chol, gluc:v.gluc, smoke:v.smoke, alco:v.alco, active:v.active,
+    bmi, pulse_pressure:s - d, map:(s + 2 * d) / 3, bp_stage:stage, bmi_class:bmiClass};
+}
+function read() {
+  const o = {}; for (const k of Object.keys(PRESETS.A)) o[k] = parseFloat($(k === "sex" ? "sex" : k).value); return o;
+}
+function fill(p) { for (const [k, v] of Object.entries(p)) $(k).value = v; }
+
+function render() {
+  const v = read();
+  if (Object.values(v).some(Number.isNaN) || v.aphi <= v.aplo) {
+    $("verdict").className = "verdict"; $("verdict").textContent = "Check the inputs: systolic pressure must be higher than diastolic.";
+    return;
+  }
+  const f = features(v);
+  const contrib = {};
+  let z = M.intercept;
+  M.features.forEach((name, i) => { const c = M.coef[i] * (f[name] - M.mean[i]) / M.scale[i]; contrib[name] = c; z += c; });
+  const p = sig(z);
+  $("risk").textContent = Math.round(p * 100) + "%";
+  const color = p >= M.threshold ? "var(--pulse)" : "var(--calm)";
+  $("arc").style.stroke = color; $("arc").style.strokeDashoffset = 100 - p * 100;
+  const a = Math.PI * (1 - M.threshold), cx = 120 + 100 * Math.cos(a), cy = 120 - 100 * Math.sin(a);
+  const t = $("thr"); t.setAttribute("x1", 120 + 82 * Math.cos(a)); t.setAttribute("y1", 120 - 82 * Math.sin(a)); t.setAttribute("x2", 120 + 118 * Math.cos(a)); t.setAttribute("y2", 120 - 118 * Math.sin(a));
+  $("thrcap").textContent = "probability of cardiovascular disease · tick = 40% screening threshold";
+  const high = p >= M.threshold;
+  $("verdict").className = "verdict " + (high ? "high" : "low");
+  $("verdict").textContent = high ? "High risk: refer for a cardiology check-up" : "Low risk: routine follow-up";
+
+  const rows = GROUPS.map(([label, names]) => {
+    const g = names.reduce((s, n) => s + contrib[n], 0);
+    return [label, p - sig(z - g)];
+  }).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+  const maxAbs = Math.max(0.15, ...rows.map(r => Math.abs(r[1])));
+  $("reasons").innerHTML = rows.map(([label, d]) => {
+    const w = Math.abs(d) / maxAbs * 50, left = d >= 0 ? 50 : 50 - w;
+    const col = d >= 0 ? "var(--pulse)" : "var(--calm)";
+    return `<div class="reason"><span>${label}</span><div class="bar-wrap"><div class="bar" style="left:${left}%;width:${w}%;background:${col}"></div></div><span class="val">${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(1)} pts</span></div>`;
+  }).join("");
+  $("bmi").textContent = f.bmi.toFixed(1);
+  $("stage").textContent = STAGES[f.bp_stage];
+  $("mapv").textContent = Math.round(f.map);
+}
+
+document.querySelectorAll(".presets button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".presets button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  fill(PRESETS[b.dataset.p]); render();
+}));
+$("form").addEventListener("input", () => { document.querySelectorAll(".presets button").forEach(x => x.setAttribute("aria-pressed", "false")); render(); });
+$("form").addEventListener("submit", e => e.preventDefault());
+fill(PRESETS.C); render();
+</script>
